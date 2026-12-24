@@ -263,6 +263,7 @@ export function Openings({
   const [positionQuery, setPositionQuery] = useState('')
   const [side, setSide] = useState<'all' | 'w' | 'b'>('all')
   const [level, setLevel] = useState<'all' | Level>('all')
+  const [family, setFamily] = useState<'all' | (typeof FAMILIES)[number]>('all')
   const [learned, setLearned] = useState<string[]>(readLearned)
   const [favorites, setFavorites] = useState<string[]>(readFavorites)
   const [resume, setResume] = useState<{ id: string; ply: number } | null>(
@@ -335,13 +336,14 @@ export function Openings({
       (opening) =>
         (side === 'all' || opening.side === side) &&
         (level === 'all' || levelFor(opening) === level) &&
+        (family === 'all' || opening.family === family) &&
         (!stillLearning || !learned.includes(opening.id)) &&
         (!text ||
           `${opening.name} ${opening.eco} ${opening.family} ${opening.summary}`
             .toLowerCase()
             .includes(text)),
     )
-  }, [query, side, level, stillLearning, learned])
+  }, [query, side, level, family, stillLearning, learned])
 
   const positionResult = useMemo(
     () => (positionQuery.trim() ? searchPosition(positionQuery) : null),
@@ -679,6 +681,19 @@ export function Openings({
               </button>
             ))}
           </div>
+          <div className="learn-levels" role="group" aria-label="Filter by family">
+            <span>Family</span>
+            {(['all', ...FAMILIES] as const).map((value) => (
+              <button
+                key={value}
+                className={family === value ? 'chosen' : ''}
+                aria-pressed={family === value}
+                onClick={() => setFamily(value)}
+              >
+                {value === 'all' ? 'Any' : value}
+              </button>
+            ))}
+          </div>
           <div className="learn-filters" role="group" aria-label="Learning filter">
             <button
               className={stillLearning ? 'chosen' : ''}
@@ -758,6 +773,7 @@ export function Openings({
           !positionQuery.trim() &&
           side === 'all' &&
           level === 'all' &&
+          family === 'all' &&
           !stillLearning && (
             <section className="start-here">
               <h3>New to openings? Start here.</h3>
@@ -844,6 +860,7 @@ export function Openings({
                 setQuery('')
                 setSide('all')
                 setLevel('all')
+                setFamily('all')
                 setStillLearning(false)
               }}
             >
