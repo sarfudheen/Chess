@@ -2763,6 +2763,10 @@ main {
   background: #f2e2dc;
   color: #8a5a45;
 }
+.level-badge.expert {
+  background: #3e3348;
+  color: #f4eef8;
+}
 .due-banner {
   display: flex;
   align-items: center;

@@ -5,6 +5,7 @@ import { SEMI_OPEN } from './semi-open'
 import { CLOSED_GAMES } from './closed-games'
 import { INDIAN } from './indian'
 import { FLANK } from './flank'
+import { TRAPS } from './traps'
 
 export type { Opening, OpeningStep, OpeningReply, Side } from './types'
 export { REASONS } from './reasons'
@@ -15,6 +16,7 @@ const sources: OpeningSource[] = [
   ...CLOSED_GAMES,
   ...INDIAN,
   ...FLANK,
+  ...TRAPS,
 ]
 
 export const OPENINGS: Opening[] = sources.map((source) => ({
@@ -28,6 +30,7 @@ export const FAMILIES = [
   'Closed games',
   'Indian defences',
   'Flank openings',
+  'Traps',
 ] as const
 
 export function sideName(side: Side) {
@@ -39,12 +42,13 @@ export function positionKey(fen: string) {
   return fen.split(' ').slice(0, 4).join(' ')
 }
 
-export type Level = 'starter' | 'club' | 'sharp'
+export type Level = 'starter' | 'club' | 'sharp' | 'expert'
 
 export const LEVELS: { id: Level; label: string; note: string }[] = [
   { id: 'starter', label: 'Starter', note: 'Friendly lines to learn first' },
   { id: 'club', label: 'Club', note: 'Standard repertoire' },
   { id: 'sharp', label: 'Sharp', note: 'Theory-heavy or tactical' },
+  { id: 'expert', label: 'Very difficult', note: 'Trap-rich lines for experienced players' },
 ]
 
 /** Hand-set levels for lessons whose length alone would mislabel them. */
@@ -71,6 +75,7 @@ const LEVEL_OVERRIDES: Record<string, Level> = {
 }
 
 export function levelFor(opening: Opening): Level {
+  if (opening.family === 'Traps') return 'expert'
   const override = LEVEL_OVERRIDES[opening.id]
   if (override) return override
   if (opening.moves.length <= 12) return 'starter'

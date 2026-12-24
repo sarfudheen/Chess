@@ -283,6 +283,8 @@ export function Openings({
   const [wrongReview, setWrongReview] = useState<{ opening: Opening; ply: number; miss: string } | null>(null)
   const [reviewDone, setReviewDone] = useState(0)
   const [dueCompact, setDueCompact] = useState(true)
+  const [stillLearning, setStillLearning] = useState(false)
+  const [strict, setStrict] = useState(false)
   const [sideline, setSideline] = useState<{
     index: number
     reply: OpeningReply
@@ -333,12 +335,13 @@ export function Openings({
       (opening) =>
         (side === 'all' || opening.side === side) &&
         (level === 'all' || levelFor(opening) === level) &&
+        (!stillLearning || !learned.includes(opening.id)) &&
         (!text ||
           `${opening.name} ${opening.eco} ${opening.family} ${opening.summary}`
             .toLowerCase()
             .includes(text)),
     )
-  }, [query, side, level])
+  }, [query, side, level, stillLearning, learned])
 
   const positionResult = useMemo(
     () => (positionQuery.trim() ? searchPosition(positionQuery) : null),
@@ -451,7 +454,8 @@ export function Openings({
 
   /** In play-it-yourself mode the opponent answers a step behind, so the line flows. */
   useEffect(() => {
-    if (!interactive || drill || sideline || !autoReply || !selected) return
+    if (!interactive || drill || sideline || !autoReply || strict || !selected)
+      return
     if (step >= selected.moves.length) return
     if (sideToMove(step) === selected.side) return
     const timer = setTimeout(() => {
@@ -459,7 +463,35 @@ export function Openings({
       setHint('')
     }, 650)
     return () => clearTimeout(timer)
-  }, [interactive, drill, sideline, autoReply, selected, step])
+  }, [interactive, drill, sideline, autoReply, strict, selected, step])
+
+  /** Study mode: bring the open card into view when the reader changes step. */
+  useEffect(() => {
+    if (interactive || drill || !selectedId) return
+    const list = stepList.current
+    const card = list?.querySelector<HTMLElement>('.step-card.current')
+    if (!list || !card) return
+    const listRect = list.getBoundingClientRect()
+    const cardRect = card.getBoundingClientRect()
+    if (list.scrollHeight > list.clientHeight + 1) {
+      // Aim the card top at the top of the list that the screen can show.
+      const gap = 10
+      const viewTop = Math.max(listRect.top, 0)
+      const viewBottom = Math.min(listRect.bottom, window.innerHeight)
+      const hidden =
+        cardRect.top < viewTop + gap - 1 ||
+        cardRect.bottom > viewBottom - gap + 1
+      if (hidden) {
+        const top = list.scrollTop + (cardRect.top - viewTop) - gap
+        list.scrollTop = Math.max(0, top)
+      }
+      return
+    }
+    // On narrow screens the list grows with the page, so scroll the page instead.
+    if (cardRect.top < 12 || cardRect.bottom > window.innerHeight - 12) {
+      window.scrollBy({ top: cardRect.top - 16, behavior: 'smooth' })
+    }
+  }, [selectedId, step, interactive, drill])
 
   /** Play mode adds a card per move: keep the newest card's notes on screen. */
   useEffect(() => {
@@ -647,6 +679,16 @@ export function Openings({
               </button>
             ))}
           </div>
+          <div className="learn-filters" role="group" aria-label="Learning filter">
+            <button
+              className={stillLearning ? 'chosen' : ''}
+              aria-pressed={stillLearning}
+              title="Show only lessons you have not marked as learned"
+              onClick={() => setStillLearning((value) => !value)}
+            >
+              Still learning ({OPENINGS.length - learned.length})
+            </button>
+          </div>
         </div>
 
         <div className="learn-position">
@@ -715,7 +757,8 @@ export function Openings({
         {!query.trim() &&
           !positionQuery.trim() &&
           side === 'all' &&
-          level === 'all' && (
+          level === 'all' &&
+          !stillLearning && (
             <section className="start-here">
               <h3>New to openings? Start here.</h3>
               <p>Eight lessons in order: centre, development, castling, then a plan.</p>
@@ -801,6 +844,7 @@ export function Openings({
                 setQuery('')
                 setSide('all')
                 setLevel('all')
+                setStillLearning(false)
               }}
             >
               Clear filters
@@ -1182,6 +1226,20 @@ export function Openings({
               >
                 <Target size={15} /> {drill ? 'Recall drill on' : 'Practice recall'}
               </button>
+              <button
+                className={strict ? 'drill-toggle on' : 'drill-toggle'}
+                aria-pressed={strict}
+                title="No hints and no automatic replies"
+                onClick={() => {
+                  const enabled = !strict
+                  setStrict(enabled)
+                  setHint('')
+                  setHintLevel(0)
+                  if (enabled) setAutoReply(false)
+                }}
+              >
+                <Lock size={15} /> {strict ? 'Strict mode on' : 'Strict mode'}
+              </button>
             </div>
           </div>
         </section>
@@ -1315,7 +1373,7 @@ export function Openings({
               )}
               {hint && <p className="interactive-hint">{hint}</p>}
               <div className="sideline-actions">
-                {!sideline.solved && (
+                {!sideline.solved && !strict && (
                   <button
                     className="text-button"
                     onClick={() => {
@@ -1385,26 +1443,32 @@ export function Openings({
                       {selected.steps[step].san}.
                     </p>
                   )}
-                  <div className="hint-ladder">
+                  {!strict && (
+                    <div className="hint-ladder">
+                      <button
+                        className="text-button"
+                        onClick={() =>
+                          setHintLevel((level) => Math.min(3, level + 1))
+                        }
+                      >
+                        <Lightbulb size={13} /> Hint
+                      </button>
+                      {playHint && <span>{playHint}</span>}
+                      <button className="text-button" onClick={revealPlay}>
+                        Show me the move <ArrowRight size={13} />
+                      </button>
+                    </div>
+                  )}
+                  {!strict && (
                     <button
-                      className="text-button"
-                      onClick={() => setHintLevel((level) => Math.min(3, level + 1))}
+                      className={autoReply ? 'drill-toggle on' : 'drill-toggle'}
+                      aria-pressed={autoReply}
+                      onClick={() => setAutoReply((current) => !current)}
                     >
-                      <Lightbulb size={13} /> Hint
+                      <RotateCcw size={13} />{' '}
+                      {autoReply ? 'Auto-reply on' : 'Auto-reply off'}
                     </button>
-                    {playHint && <span>{playHint}</span>}
-                    <button className="text-button" onClick={revealPlay}>
-                      Show me the move <ArrowRight size={13} />
-                    </button>
-                  </div>
-                  <button
-                    className={autoReply ? 'drill-toggle on' : 'drill-toggle'}
-                    aria-pressed={autoReply}
-                    onClick={() => setAutoReply((current) => !current)}
-                  >
-                    <RotateCcw size={13} />{' '}
-                    {autoReply ? 'Auto-reply on' : 'Auto-reply off'}
-                  </button>
+                  )}
                 </>
               ) : (
                 <>
@@ -1413,14 +1477,16 @@ export function Openings({
                     {sideName(selected.side === 'w' ? 'b' : 'w')} answers the line
                     automatically — watch the board, then read why the move was played.
                   </p>
-                  <button
-                    className={autoReply ? 'drill-toggle on' : 'drill-toggle'}
-                    aria-pressed={autoReply}
-                    onClick={() => setAutoReply((current) => !current)}
-                  >
-                    <RotateCcw size={13} />{' '}
-                    {autoReply ? 'Auto-reply on' : 'Auto-reply off'}
-                  </button>
+                  {!strict && (
+                    <button
+                      className={autoReply ? 'drill-toggle on' : 'drill-toggle'}
+                      aria-pressed={autoReply}
+                      onClick={() => setAutoReply((current) => !current)}
+                    >
+                      <RotateCcw size={13} />{' '}
+                      {autoReply ? 'Auto-reply on' : 'Auto-reply off'}
+                    </button>
+                  )}
                   {!autoReply && (
                     <button className="text-button" onClick={() => go(step + 1)}>
                       Play their move <ArrowRight size={13} />
@@ -1468,18 +1534,22 @@ export function Openings({
                       {quizStat.misses} times.
                     </p>
                   )}
-                  <div className="drill-actions">
-                    <button
-                      className="text-button"
-                      onClick={() => setHintLevel((level) => Math.min(3, level + 1))}
-                    >
-                      <Lightbulb size={13} /> Hint
-                    </button>
-                    {drillHint && <span>{drillHint}</span>}
-                    <button className="text-button" onClick={revealDrill}>
-                      Show me the move <ArrowRight size={13} />
-                    </button>
-                  </div>
+                  {!strict && (
+                    <div className="drill-actions">
+                      <button
+                        className="text-button"
+                        onClick={() =>
+                          setHintLevel((level) => Math.min(3, level + 1))
+                        }
+                      >
+                        <Lightbulb size={13} /> Hint
+                      </button>
+                      {drillHint && <span>{drillHint}</span>}
+                      <button className="text-button" onClick={revealDrill}>
+                        Show me the move <ArrowRight size={13} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
